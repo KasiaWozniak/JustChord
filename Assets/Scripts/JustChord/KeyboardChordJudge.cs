@@ -1,11 +1,12 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace JustChord
 {
     /// <summary>
-    /// WARSZTAT — punkt startowy live codingu.
+    /// WARSZTAT — wersja końcowa (tag git „warsztat-koniec”).
     /// Sędzia, który ocenia gracza na podstawie tego, KIEDY wcisnął spację względem momentu zmiany chwytu.
-    /// Włączasz go w panelu F1 („Ocena: Klawiatura”). Gotowa wersja jest na tagu git „warsztat-koniec”.
+    /// Włączasz go w panelu F1 („Ocena: Klawiatura”). Okna czasowe i kalibrację ustawiasz suwakami.
     /// </summary>
     public class KeyboardChordJudge : IChordJudge, IStrumReceiver, ITimingFeedback
     {
@@ -14,20 +15,36 @@ namespace JustChord
 
         public float? LastErrorMs { get; private set; }
 
-        // TODO 1: ocena musi poczekać, aż minie okno GOOD (spóźnione wciśnięcie też się liczy).
-        //         Podpowiedź: Feel.GoodWindowMs jest w milisekundach.
-        public float EvaluationDelay => 0.25f;
+        // 1. Ocena czeka, aż minie okno GOOD — spóźnione uderzenie też ma szansę się zaliczyć.
+        public float EvaluationDelay => Feel.GoodWindowMs / 1000f + 0.02f;
 
-        // TODO 2: zapamiętaj czas wciśnięcia, uwzględniając kalibrację opóźnienia (Feel.InputOffsetMs).
+        // 2. Zapamiętujemy czas uderzenia, odejmując opóźnienie sprzętu (kalibracja wejścia).
         public void OnStrum(float songTime)
         {
+            _strums.Add(songTime - Feel.InputOffsetMs / 1000f);
         }
 
-        // TODO 3: znajdź wciśnięcie najbliższe chord.Start, policz błąd w ms,
-        //         usuń zużyte wciśnięcia i zwróć Perfect / Good / Miss według okien z Feel.
+        // 3. Szukamy uderzenia najbliższego chwili zmiany chwytu i porównujemy błąd z oknami.
         public Rating Evaluate(ChordEvent chord, float songTime)
         {
-            LastErrorMs = null;
+            float window = Feel.GoodWindowMs / 1000f;
+            float? best = null;
+            foreach (float t in _strums)
+            {
+                float error = t - chord.Start;                  // < 0 = za wcześnie, > 0 = za późno
+                if (Mathf.Abs(error) > window) continue;
+                if (best == null || Mathf.Abs(error) < Mathf.Abs(best.Value)) best = error;
+            }
+
+            // Uderzenia sprzed końca okna są „zużyte” — nie mogą zaliczyć kolejnego akordu.
+            _strums.RemoveAll(t => t <= chord.Start + window);
+
+            LastErrorMs = best * 1000f;
+            if (best == null) return Rating.Miss;
+
+            float ms = Mathf.Abs(best.Value) * 1000f;
+            if (ms <= Feel.PerfectWindowMs) return Rating.Perfect;
+            if (ms <= Feel.GoodWindowMs) return Rating.Good;
             return Rating.Miss;
         }
     }
