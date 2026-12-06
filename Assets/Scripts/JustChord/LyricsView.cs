@@ -4,112 +4,109 @@ using UnityEngine.UI;
 
 namespace JustChord
 {
-    /// <summary>Karaoke-style lyrics panel at the bottom: current line with chord names above words, next line dimmed below.</summary>
+    // Tekst piosenki na dole ekranu: bieżąca linijka z nazwami akordów nad słowami
+    // i przyciemniona następna linijka pod spodem.
     public class LyricsView
     {
-        RectTransform _panel, _currentRow, _nextRow;
-        Song _song;
-        int _shownLine = -1;
-        readonly List<(LyricWord word, Text text, Text chord)> _words = new List<(LyricWord, Text, Text)>();
-        Text _nextText;
-
         static readonly Color Sung = UIKit.Hex("#FFD54A");
         static readonly Color Upcoming = new Color(1, 1, 1, 0.6f);
+
+        class Word
+        {
+            public LyricWord Data;
+            public Text Text, Chord;
+        }
+
+        RectTransform _panel, _currentRow;
+        Text _nextLine;
+        Song _song;
+        int _shownLine = -1;
+        readonly List<Word> _words = new List<Word>();
 
         public void Build(RectTransform parent, Song song)
         {
             _song = song;
-            var bg = UIKit.Img(parent, "LyricsPanel", UIKit.RoundedRect, UIKit.Panel, true, 0.5f);
-            _panel = bg.rectTransform;
-            _panel.anchorMin = new Vector2(0, 0); _panel.anchorMax = new Vector2(1, 0);
-            _panel.pivot = new Vector2(0.5f, 0);
+            _panel = UIKit.Img(parent, "Lyrics", UIKit.RoundedRect, UIKit.Panel, true, 0.5f).rectTransform;
+            _panel.anchorMin = Vector2.zero;
+            _panel.anchorMax = new Vector2(1, 0);
             _panel.offsetMin = new Vector2(150, 28);
-            _panel.offsetMax = new Vector2(-150, 28 + 205);
-            var border = UIKit.Img(_panel, "Border", UIKit.RoundedBorder, new Color(1, 1, 1, 0.12f), true, 0.5f);
-            border.rectTransform.Stretch();
+            _panel.offsetMax = new Vector2(-150, 233);
 
             _currentRow = Row("Current", 82, 116);
-            _nextRow = Row("Next", 16, 50);
-            _nextText = UIKit.Txt(_nextRow, "NextText", "", 34, new Color(1, 1, 1, 0.35f), TextAnchor.MiddleCenter, FontStyle.Normal);
-            _nextText.rectTransform.Stretch();
+            var layout = _currentRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.LowerCenter;
+            layout.spacing = 18;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+
+            _nextLine = UIKit.Txt(Row("Next", 16, 50), "NextLine", "", 34, new Color(1, 1, 1, 0.35f), TextAnchor.MiddleCenter, FontStyle.Normal);
+            _nextLine.rectTransform.Stretch();
         }
 
-        RectTransform Row(string name, float y, float h)
+        RectTransform Row(string name, float y, float height)
         {
             var rt = UIKit.Rect(name, _panel);
-            rt.anchorMin = new Vector2(0, 0); rt.anchorMax = new Vector2(1, 0);
-            rt.pivot = new Vector2(0.5f, 0);
-            rt.offsetMin = new Vector2(30, y); rt.offsetMax = new Vector2(-30, y + h);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = new Vector2(1, 0);
+            rt.offsetMin = new Vector2(30, y);
+            rt.offsetMax = new Vector2(-30, y + height);
             return rt;
         }
 
         void ShowLine(int index)
         {
             _shownLine = index;
-            foreach (Transform child in _currentRow) { child.gameObject.SetActive(false); Object.Destroy(child.gameObject); }
+            foreach (Transform child in _currentRow)
+            {
+                // wyłączamy od razu, bo Destroy działa dopiero na końcu klatki, a layout liczyłby stare słowa
+                child.gameObject.SetActive(false);
+                Object.Destroy(child.gameObject);
+            }
             _words.Clear();
 
-            var hl = _currentRow.gameObject.GetComponent<HorizontalLayoutGroup>();
-            if (hl == null)
+            foreach (var w in _song.Lines[index].Words)
             {
-                hl = _currentRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-                hl.childAlignment = TextAnchor.LowerCenter;
-                hl.spacing = 18;
-                hl.childControlWidth = hl.childControlHeight = true;
-                hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+                var text = UIKit.Txt(_currentRow, "Word", w.Text, 56, Upcoming, TextAnchor.LowerLeft).Shadow(3);
+
+                // nazwa akordu wisi nad słowem i nie wpływa na odstępy między słowami
+                Text chord = null;
+                if (w.ChordAbove != null)
+                {
+                    chord = UIKit.Txt(text.transform, "Chord", w.ChordAbove.Name, 28, w.ChordAbove.Color, TextAnchor.LowerLeft).Shadow(2);
+                    chord.rectTransform.Place(new Vector2(0, 1), Vector2.zero, new Vector2(0, -6), new Vector2(200, 36));
+                }
+                _words.Add(new Word { Data = w, Text = text, Chord = chord });
             }
 
-            var line = _song.Lines[index];
-            foreach (var w in line.Words)
-            {
-                var cell = UIKit.Rect("Word", _currentRow);
-                var vl = cell.gameObject.AddComponent<VerticalLayoutGroup>();
-                vl.childAlignment = TextAnchor.LowerLeft;
-                vl.childControlWidth = vl.childControlHeight = true;
-                vl.childForceExpandWidth = vl.childForceExpandHeight = false;
-                vl.spacing = -4;
-
-                var chord = UIKit.Txt(cell, "Chord", w.ChordAbove != null ? w.ChordAbove.Name : " ", 28,
-                    w.ChordAbove != null ? w.ChordAbove.Color : Color.clear, TextAnchor.LowerLeft);
-                chord.Shadow(new Color(0, 0, 0, 0.5f), 2);
-                var text = UIKit.Txt(cell, "Text", w.Text, 56, Upcoming, TextAnchor.LowerLeft);
-                text.Shadow(new Color(0, 0, 0, 0.6f), 3);
-                _words.Add((w, text, chord));
-            }
-
-            _nextText.text = index + 1 < _song.Lines.Count ? string.Join(" ", _song.Lines[index + 1].Words.ConvertAll(x => x.Text)) : "";
-
-            // little pop-in
-            _currentRow.localScale = new Vector3(0.96f, 0.96f, 1);
+            bool hasNext = index + 1 < _song.Lines.Count;
+            _nextLine.text = hasNext ? string.Join(" ", _song.Lines[index + 1].Words.ConvertAll(x => x.Text)) : "";
         }
 
-        public void Tick(float t)
+        public void Tick(float time)
         {
-            // show a line slightly before it starts so the player can read ahead
-            int idx = 0;
+            // linijka pojawia się chwilę wcześniej, żeby można ją było przeczytać
+            int line = 0;
             for (int i = 0; i < _song.Lines.Count; i++)
-                if (_song.Lines[i].Start - 0.6f <= t) idx = i;
-            if (idx != _shownLine) ShowLine(idx);
-
-            _currentRow.localScale = Vector3.Lerp(_currentRow.localScale, Vector3.one, 1f - Mathf.Exp(-Time.deltaTime * 12f));
+                if (_song.Lines[i].Start - 0.6f <= time) line = i;
+            if (line != _shownLine) ShowLine(line);
 
             for (int i = 0; i < _words.Count; i++)
             {
-                var (w, text, chord) = _words[i];
-                float next = i + 1 < _words.Count ? _words[i + 1].word.Time : _song.Lines[_shownLine].End;
-                bool current = t >= w.Time && t < next;
-                bool sung = t >= w.Time;
-                text.color = !Feel.Karaoke ? Color.white : sung ? (current ? Color.white : Sung) : Upcoming;
+                var w = _words[i];
+                float nextTime = i + 1 < _words.Count ? _words[i + 1].Data.Time : _song.Lines[_shownLine].End;
+                bool sung = time >= w.Data.Time;
+                bool current = sung && time < nextTime;
+
+                if (!Feel.Karaoke) w.Text.color = Color.white;
+                else w.Text.color = current ? Color.white : sung ? Sung : Upcoming;
+
+                // bieżące słowo płynnie się powiększa
                 float target = current && Feel.Karaoke && Feel.Easing ? 1.1f : 1f;
-                var s = text.rectTransform.localScale.x;
-                s = Mathf.Lerp(s, target, 1f - Mathf.Exp(-Time.deltaTime * 14f));
-                text.rectTransform.localScale = new Vector3(s, s, 1);
-                if (w.ChordAbove != null)
-                {
-                    bool chordNow = t >= w.Time && t < w.Time + _song.BeatDur;
-                    chord.color = w.ChordAbove.Color.WithAlpha(sung ? 1f : 0.75f);
-                    chord.fontSize = chordNow && Feel.Karaoke ? 32 : 28;
-                }
+                float scale = Mathf.Lerp(w.Text.rectTransform.localScale.x, target, 1f - Mathf.Exp(-Time.deltaTime * 14f));
+                w.Text.rectTransform.localScale = new Vector3(scale, scale, 1);
+
+                if (w.Chord != null)
+                    w.Chord.color = w.Data.ChordAbove.Color.WithAlpha(sung ? 1f : 0.75f);
             }
         }
     }

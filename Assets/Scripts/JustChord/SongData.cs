@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace JustChord
 {
-    /// <summary>A guitar chord shape. Arrays are ordered from the low E string (index 0) to the high E string (index 5).</summary>
+    // Chwyt gitarowy. Tablice idą od niskiej struny E (indeks 0) do wysokiej E (indeks 5).
     public class ChordShape
     {
-        public string Id;        // key used in the song chart, e.g. "Em"
-        public string Name;      // Polish name shown to the player, e.g. "e-moll"
-        public int[] Frets;      // -1 = muted, 0 = open, n = fret
-        public int[] Fingers;    // 0 = none, 1..4 = finger
+        public string Id;        // oznaczenie w zapisie piosenki, np. "Em"
+        public string Name;      // nazwa wyświetlana graczowi, np. "e-moll"
+        public int[] Frets;      // -1 = wyciszona, 0 = pusta, n = numer progu
+        public int[] Fingers;    // który palec, 0 = żaden
         public Color Color;
-        public int BassMidi;     // root note used by the backing bass
+        public int BassMidi;     // dźwięk basu w podkładzie
 
         public static readonly int[] OpenMidi = { 40, 45, 50, 55, 59, 64 }; // E2 A2 D3 G3 B3 E4
         public static readonly string[] StringNames = { "E", "A", "D", "G", "H", "E" };
@@ -30,7 +30,7 @@ namespace JustChord
         };
     }
 
-    /// <summary>One chord the player has to switch to: the unit that gets rated.</summary>
+    // Jeden akord, na który gracz ma zmienić chwyt. To właśnie on jest oceniany.
     public class ChordEvent
     {
         public int Index;
@@ -43,7 +43,7 @@ namespace JustChord
     {
         public string Text;
         public float Time;
-        public ChordShape ChordAbove; // chord change that happens on this word (or null)
+        public ChordShape ChordAbove; // akord zmieniany na tym słowie albo null
     }
 
     public class LyricLine
@@ -54,28 +54,26 @@ namespace JustChord
 
     public class Song
     {
-        public string Title, Artist;
+        public string Title;
         public float Bpm;
         public int BeatsPerBar = 4;
-        public int IntroBars = 2;          // bar 1: hi-hats, bar 2: count-in
+        public int IntroBars = 2;          // takt 1: hi-hat, takt 2: odliczanie
         public readonly List<ChordEvent> Chords = new List<ChordEvent>();
         public readonly List<LyricLine> Lines = new List<LyricLine>();
         public readonly List<(float time, ChordShape chord, bool lastBar)> Bars = new List<(float, ChordShape, bool)>();
-        public float Length;               // seconds, including the ring-out
-        public float ChartEnd;             // end of the last chord
+        public float Length;               // w sekundach, razem z wybrzmieniem
+        public float ChartEnd;             // koniec ostatniego akordu
 
         public float BeatDur => 60f / Bpm;
         public float BarDur => BeatDur * BeatsPerBar;
 
         static readonly Regex Segment = new Regex(@"\[(\w+)(?::(\d+))?\]([^\[]*)");
 
-        /// <summary>
-        /// Builds the chart from lyric lines written as "[G]Wieczór, gitara [D]i ja,".
-        /// Every [Chord] marker starts a new bar ([G:2] = two bars) and its words are spread across that bar.
-        /// </summary>
-        public static Song Parse(string title, string artist, float bpm, string[] lines)
+        // Buduje piosenkę z linijek w formacie "[G]Wieczór, gitara [D]i ja,".
+        // Każdy [akord] zaczyna nowy takt ([G:2] = dwa takty), a słowa rozkładają się po tym takcie.
+        public static Song Parse(string title, float bpm, string[] lines)
         {
-            var song = new Song { Title = title, Artist = artist, Bpm = bpm };
+            var song = new Song { Title = title, Bpm = bpm };
             float t = song.IntroBars * song.BarDur;
             foreach (var raw in lines)
             {
@@ -89,6 +87,7 @@ namespace JustChord
                     for (int b = 0; b < bars; b++) song.Bars.Add((t + b * song.BarDur, chord, false));
 
                     var last = song.Chords.Count > 0 ? song.Chords[song.Chords.Count - 1] : null;
+                    // ten sam akord dwa razy z rzędu to jedna zmiana chwytu, nie dwie
                     if (last != null && last.Chord == chord) last.End = t + dur;
                     else song.Chords.Add(new ChordEvent { Index = song.Chords.Count, Chord = chord, Start = t, End = t + dur });
 
@@ -113,10 +112,10 @@ namespace JustChord
         }
     }
 
-    /// <summary>The single song of the demo (original lyrics written for Just Chord).</summary>
+    // Jedyna piosenka w demie (tekst napisany na potrzeby projektu).
     public static class DemoSong
     {
-        public static Song Create() => Song.Parse("Pierwsze Akordy", "Just Chord · demo", 85f, new[]
+        public static Song Create() => Song.Parse("Pierwsze Akordy", 85f, new[]
         {
             // zwrotka 1
             "[G]Wieczór, gitara [D]i ja,",

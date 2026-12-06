@@ -4,150 +4,131 @@ using UnityEngine.UI;
 
 namespace JustChord
 {
-    /// <summary>
-    /// Lightweight particle system made of pooled UI Images, so effects render
-    /// in the same overlay canvas as the rest of the game. Uses scaled time,
-    /// which means particles freeze while the game is paused.
-    /// </summary>
+    // Proste cząsteczki zrobione z obrazków UI. ParticleSystem nie rysuje się na kanwie
+    // Screen Space Overlay, dlatego trzymamy pulę zwykłych Image i sami je przesuwamy.
+    // Używamy Time.deltaTime, więc na pauzie cząsteczki zatrzymują się razem z grą.
     public class UIParticles : MonoBehaviour
     {
         public struct Burst
         {
-            public Sprite sprite;
-            public Color[] colors;
-            public float speedMin, speedMax;
-            public float angleMin, angleMax;   // degrees, 0 = right, 90 = up
-            public float lifeMin, lifeMax;
-            public float sizeMin, sizeMax;
-            public float sizeEnd;              // multiplier at end of life
-            public float gravity;              // px/s^2, negative = down
-            public float drag;
-            public float spin;                 // max deg/s
-            public Vector2 spawnBox;           // random offset half-extents
+            public Sprite Sprite;
+            public Color[] Colors;
+            public float SpeedMin, SpeedMax;
+            public float AngleMin, AngleMax;  // w stopniach, 0 = w prawo, 90 = w górę
+            public float LifeMin, LifeMax;
+            public float SizeMin, SizeMax;
+            public float Gravity, Drag;
+            public Vector2 Spread;            // losowe przesunięcie punktu startu
         }
 
-        class P
+        class Particle
         {
-            public RectTransform rt; public Image img;
-            public Vector2 pos, vel; public float life, maxLife, size, sizeEnd, rot, rotVel, gravity, drag;
-            public Color color; public bool alive;
+            public Image Image;
+            public Vector2 Pos, Vel;
+            public float Life, MaxLife, Size, Gravity, Drag;
+            public Color Color;
+            public bool Alive => Image.gameObject.activeSelf;
         }
 
-        /// <summary>When true the layer obeys the workshop switches (Feel.Particles / Feel.FxIntensity).</summary>
-        public bool Gated = true;
+        const int MaxParticles = 600;
+        readonly List<Particle> _pool = new List<Particle>();
 
-        readonly List<P> _pool = new List<P>();
-        RectTransform _rt;
-
-        void Awake() { _rt = (RectTransform)transform; }
-
-        P Get()
+        public Vector2 PointOf(RectTransform target)
         {
-            foreach (var p in _pool) if (!p.alive) return p;
-            if (_pool.Count >= 600) return null;
-            var img = UIKit.Img(transform, "p", UIKit.SoftCircle, Color.white);
-            var np = new P { rt = img.rectTransform, img = img };
-            np.rt.anchorMin = np.rt.anchorMax = np.rt.pivot = new Vector2(0.5f, 0.5f);
-            _pool.Add(np);
-            return np;
-        }
-
-        /// <summary>Convert a point of any RectTransform (normalized 0..1 inside it) to this layer's local space.</summary>
-        public Vector2 PointOf(RectTransform target, Vector2 normalized)
-        {
-            var r = target.rect;
-            var local = new Vector3(r.xMin + r.width * normalized.x, r.yMin + r.height * normalized.y, 0);
-            var world = target.TransformPoint(local);
-            return _rt.InverseTransformPoint(world);
+            var world = target.TransformPoint(target.rect.center);
+            return transform.InverseTransformPoint(world);
         }
 
         public void Emit(Vector2 at, int count, Burst b)
         {
-            if (Gated)
-            {
-                if (!Feel.Particles) return;
-                count = Mathf.CeilToInt(count * Feel.FxIntensity);
-            }
+            if (!Feel.Particles) return;
+            count = Mathf.CeilToInt(count * Feel.FxAmount);
+
             for (int i = 0; i < count; i++)
             {
-                var p = Get();
+                var p = GetFree();
                 if (p == null) return;
-                float ang = Random.Range(b.angleMin, b.angleMax) * Mathf.Deg2Rad;
-                float spd = Random.Range(b.speedMin, b.speedMax);
-                p.pos = at + new Vector2(Random.Range(-b.spawnBox.x, b.spawnBox.x), Random.Range(-b.spawnBox.y, b.spawnBox.y));
-                p.vel = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * spd;
-                p.maxLife = p.life = Random.Range(b.lifeMin, b.lifeMax);
-                p.size = Random.Range(b.sizeMin, b.sizeMax);
-                p.sizeEnd = b.sizeEnd <= 0 ? 0.2f : b.sizeEnd;
-                p.rot = Random.Range(0f, 360f);
-                p.rotVel = Random.Range(-b.spin, b.spin);
-                p.gravity = b.gravity; p.drag = b.drag;
-                p.color = b.colors[Random.Range(0, b.colors.Length)];
-                p.img.sprite = b.sprite != null ? b.sprite : UIKit.SoftCircle;
-                p.alive = true;
-                p.img.gameObject.SetActive(true);
-                p.rt.SetAsLastSibling();
-                Apply(p);
+
+                float angle = Random.Range(b.AngleMin, b.AngleMax) * Mathf.Deg2Rad;
+                p.Pos = at + new Vector2(Random.Range(-b.Spread.x, b.Spread.x), Random.Range(-b.Spread.y, b.Spread.y));
+                p.Vel = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Random.Range(b.SpeedMin, b.SpeedMax);
+                p.Life = p.MaxLife = Random.Range(b.LifeMin, b.LifeMax);
+                p.Size = Random.Range(b.SizeMin, b.SizeMax);
+                p.Gravity = b.Gravity;
+                p.Drag = b.Drag;
+                p.Color = b.Colors[Random.Range(0, b.Colors.Length)];
+                p.Image.sprite = b.Sprite != null ? b.Sprite : UIKit.SoftCircle;
+                p.Image.gameObject.SetActive(true);
+                p.Image.transform.SetAsLastSibling();
+                Draw(p);
             }
+        }
+
+        Particle GetFree()
+        {
+            foreach (var p in _pool)
+                if (!p.Alive) return p;
+            if (_pool.Count >= MaxParticles) return null;
+
+            var particle = new Particle { Image = UIKit.Img(transform, "Particle", UIKit.SoftCircle, Color.white) };
+            _pool.Add(particle);
+            return particle;
         }
 
         void Update()
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+
             foreach (var p in _pool)
             {
-                if (!p.alive) continue;
-                p.life -= dt;
-                if (p.life <= 0f) { p.alive = false; p.img.gameObject.SetActive(false); continue; }
-                p.vel.y += p.gravity * dt;
-                p.vel *= 1f / (1f + p.drag * dt);
-                p.pos += p.vel * dt;
-                p.rot += p.rotVel * dt;
-                Apply(p);
+                if (!p.Alive) continue;
+                p.Life -= dt;
+                if (p.Life <= 0f)
+                {
+                    p.Image.gameObject.SetActive(false);
+                    continue;
+                }
+                p.Vel.y += p.Gravity * dt;
+                p.Vel /= 1f + p.Drag * dt;
+                p.Pos += p.Vel * dt;
+                Draw(p);
             }
         }
 
-        static void Apply(P p)
+        static void Draw(Particle p)
         {
-            float k = 1f - p.life / p.maxLife; // 0 -> 1
-            float s = p.size * Mathf.Lerp(1f, p.sizeEnd, k);
-            p.rt.sizeDelta = new Vector2(s, s);
-            p.rt.localPosition = p.pos;
-            p.rt.localRotation = Quaternion.Euler(0, 0, p.rot);
-            float a = k < 0.1f ? k / 0.1f : 1f - Mathf.InverseLerp(0.45f, 1f, k);
-            p.img.color = p.color.WithAlpha(p.color.a * a);
+            float age = 1f - p.Life / p.MaxLife; // 0 na początku, 1 na końcu życia
+            float size = p.Size * Mathf.Lerp(1f, 0.2f, age);
+            p.Image.rectTransform.sizeDelta = new Vector2(size, size);
+            p.Image.rectTransform.localPosition = p.Pos;
+
+            // szybkie pojawienie się i powolne znikanie
+            float alpha = age < 0.1f ? age / 0.1f : 1f - Mathf.InverseLerp(0.45f, 1f, age);
+            p.Image.color = p.Color.WithAlpha(p.Color.a * alpha);
         }
 
-        // ---------- presets ----------
+        // gotowe efekty
+
         public void Sparks(Vector2 at, int count, Color[] colors, float power = 1f)
         {
             Emit(at, count, new Burst
             {
-                sprite = UIKit.SoftCircle, colors = colors,
-                speedMin = 250 * power, speedMax = 900 * power, angleMin = 0, angleMax = 360,
-                lifeMin = 0.4f, lifeMax = 0.9f, sizeMin = 10, sizeMax = 26, sizeEnd = 0.2f,
-                gravity = -900, drag = 2.5f, spawnBox = new Vector2(20, 20)
+                Colors = colors,
+                SpeedMin = 250 * power, SpeedMax = 900 * power, AngleMin = 0, AngleMax = 360,
+                LifeMin = 0.4f, LifeMax = 0.9f, SizeMin = 10, SizeMax = 26,
+                Gravity = -900, Drag = 2.5f, Spread = new Vector2(20, 20)
             });
         }
 
-        public void Stars(Vector2 at, int count, Color[] colors, float power = 1f)
+        public void Stars(Vector2 at, int count, Color[] colors)
         {
             Emit(at, count, new Burst
             {
-                sprite = UIKit.Star, colors = colors,
-                speedMin = 200 * power, speedMax = 650 * power, angleMin = 20, angleMax = 160,
-                lifeMin = 0.6f, lifeMax = 1.1f, sizeMin = 18, sizeMax = 40, sizeEnd = 0.3f,
-                gravity = -700, drag = 1.5f, spin = 400, spawnBox = new Vector2(30, 10)
-            });
-        }
-
-        public void Shockwave(Vector2 at, Color color, float size = 380f)
-        {
-            Emit(at, 1, new Burst
-            {
-                sprite = UIKit.Ring, colors = new[] { color },
-                lifeMin = 0.45f, lifeMax = 0.45f, sizeMin = 60, sizeMax = 60, sizeEnd = size / 60f
+                Sprite = UIKit.Star, Colors = colors,
+                SpeedMin = 200, SpeedMax = 650, AngleMin = 20, AngleMax = 160,
+                LifeMin = 0.6f, LifeMax = 1.1f, SizeMin = 18, SizeMax = 40,
+                Gravity = -700, Drag = 1.5f, Spread = new Vector2(30, 10)
             });
         }
 
@@ -155,10 +136,10 @@ namespace JustChord
         {
             Emit(at, count, new Burst
             {
-                sprite = UIKit.White, colors = new[] { color, color * 0.7f + new Color(0, 0, 0, 0.3f) },
-                speedMin = 80, speedMax = 260, angleMin = 200, angleMax = 340,
-                lifeMin = 0.5f, lifeMax = 0.9f, sizeMin = 6, sizeMax = 14, sizeEnd = 0.6f,
-                gravity = -900, drag = 1f, spin = 500, spawnBox = new Vector2(120, 20)
+                Sprite = UIKit.White, Colors = new[] { color, color * 0.7f },
+                SpeedMin = 80, SpeedMax = 260, AngleMin = 200, AngleMax = 340,
+                LifeMin = 0.5f, LifeMax = 0.9f, SizeMin = 6, SizeMax = 14,
+                Gravity = -900, Drag = 1f, Spread = new Vector2(120, 20)
             });
         }
     }

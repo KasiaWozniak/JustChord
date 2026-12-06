@@ -2,15 +2,13 @@ using UnityEngine;
 
 namespace JustChord
 {
-    /// <summary>
-    /// Renders the backing track of a song into an AudioClip: Karplus-Strong strummed
-    /// guitar playing the chart's chords, a soft bass, light drums and a count-in.
-    /// </summary>
+    // Generuje podkład do piosenki jako AudioClip: gitara (algorytm Karplusa-Stronga)
+    // grająca akordy z piosenki, bas, perkusja i odliczanie na początku.
     public static class GuitarSynth
     {
         const int SR = 44100;
 
-        // strum pattern for a 4/4 bar: (beat, isDownstroke, accent)
+        // rytm bicia w takcie 4/4: (miara, uderzenie w dół, głośność)
         static readonly (float beat, bool down, float vel)[] Pattern =
         {
             (0f, true, 1f), (1f, true, 0.8f), (1.5f, false, 0.6f), (2.5f, false, 0.65f), (3f, true, 0.8f), (3.5f, false, 0.6f)
@@ -23,7 +21,7 @@ namespace JustChord
             var rng = new System.Random(1234);
             float beat = song.BeatDur;
 
-            // intro: hi-hats on bar 1, count-in clicks on bar 2
+            // wstęp: hi-hat w pierwszym takcie, odliczanie w drugim
             for (int i = 0; i < 8; i++) HiHat(buf, i * beat * 0.5f, 0.035f, rng);
             for (int i = 0; i < 4; i++) Click(buf, song.BarDur + i * beat, i == 0 ? 1600f : 1100f);
 
@@ -54,7 +52,7 @@ namespace JustChord
                 for (int h = 0; h < 8; h++) HiHat(buf, barStart + h * beat * 0.5f, h % 2 == 0 ? 0.03f : 0.018f, rng);
             }
 
-            // normalize + gentle soft clip
+            // normalizacja głośności i łagodne obcięcie szczytów
             float peak = 0.0001f;
             for (int i = 0; i < total; i++) peak = Mathf.Max(peak, Mathf.Abs(buf[i]));
             float gain = 0.9f / peak;
@@ -75,7 +73,7 @@ namespace JustChord
             {
                 int s = down ? k : 5 - k;
                 if (chord.Frets[s] < 0) continue;
-                if (!down && s < 2) continue; // upstrokes catch only the higher strings
+                if (!down && s < 2) continue; // przy uderzeniu w górę grają tylko wyższe struny
                 int midi = ChordShape.OpenMidi[s] + chord.Frets[s];
                 float t = time + order * spread * (down ? 1f : 0.8f);
                 Pluck(buf, t, MidiToHz(midi), 0.16f * vel * (down ? 1f : 0.85f), dur - order * spread, down ? 2 : 3, rng);

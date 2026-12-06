@@ -1,49 +1,47 @@
 namespace JustChord
 {
-    /// <summary>
-    /// Live-tweakable switches for every layer of player feedback, edited from the workshop panel (F1).
-    /// Each view reads these values every frame, so changes are visible immediately.
-    /// </summary>
+    // Ustawienia informacji zwrotnej, zmieniane na żywo w panelu F1.
+    // Widoki czytają je w każdej klatce, więc zmiana jest widoczna od razu.
     public static class Feel
     {
-        // --- feedback layers ---
+        // efekty
         public static bool Particles, RatingText, Easing, Combo, CardReaction, BeatPulse, BeatLines,
-            ChangeFlash, SmoothBar, Karaoke, Countdown, Ambient, TimelineMarkers, InputFeedback,
-            TimingDetail, DurationBracket, Music, AudioSync;
+            ChangeFlash, SmoothBar, Karaoke, Countdown, InputFeedback, TimingDetail;
 
-        // --- parameters ---
-        public static float Speed;            // px/s of the chord lane
-        public static float FxIntensity;      // particle amount multiplier
-        public static float RandomDelay;      // s after the change when the random judge rates
-        public static float PerfectWindowMs;  // keyboard judge: |error| for PERFECT
-        public static float GoodWindowMs;     // keyboard judge: |error| for GOOD
-        public static float InputOffsetMs;    // keyboard judge: latency calibration
-        public static float ClockDriftPct;    // artificial drift of the frame clock (audio sync demo)
+        // dźwięk
+        public static bool Music, AudioSync;
 
-        // --- judge ---
+        // parametry
+        public static float Speed;            // prędkość chwytów w px/s
+        public static float FxAmount;         // mnożnik liczby cząsteczek
+        public static float RandomDelay;      // po ilu sekundach losowy sędzia wystawia ocenę
+        public static float PerfectWindowMs;  // dopuszczalny błąd dla PERFECT
+        public static float GoodWindowMs;     // dopuszczalny błąd dla GOOD
+        public static float InputOffsetMs;    // kalibracja opóźnienia klawiatury
+        public static float ClockDriftPct;    // sztuczne rozjechanie zegara (do pokazania synchronizacji z audio)
+
         public static bool KeyboardJudge;
 
         static Feel() => Defaults();
 
         public static void Defaults()
         {
-            SetLayers(true);
+            SetEffects(true);
+            Music = AudioSync = true;
             Speed = 260f;
-            FxIntensity = 1f;
+            FxAmount = 1f;
             RandomDelay = 0.45f;
             PerfectWindowMs = 80f;
             GoodWindowMs = 200f;
             InputOffsetMs = 0f;
             ClockDriftPct = 0f;
+            KeyboardJudge = false;
         }
 
-        /// <summary>Turns every purely presentational feedback layer on or off (music and audio sync stay on).</summary>
-        public static void SetLayers(bool on)
+        public static void SetEffects(bool on)
         {
             Particles = RatingText = Easing = Combo = CardReaction = BeatPulse = BeatLines = ChangeFlash =
-                SmoothBar = Karaoke = Countdown = Ambient = TimelineMarkers = InputFeedback = TimingDetail =
-                    DurationBracket = on;
-            Music = AudioSync = true;
+                SmoothBar = Karaoke = Countdown = InputFeedback = TimingDetail = on;
         }
     }
 }
